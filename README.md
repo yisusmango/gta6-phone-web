@@ -87,3 +87,39 @@ x86_64-w64-mingw32-clang++.exe -std=c++20 -O2 -Wall -Wextra -Wno-unused-paramete
   - **LarpMoreBetter:** `LarpMoreBetter\bin\`
   - **Tequila:** `Tequila\mods\`
 - Para iniciar sesión en tus cuentas: abre **VISE (`F4`) → Phone & TV Web 3D → Login: YouTube / TikTok / Twitch (Ventana de Windows)**.
+
+---
+
+## Author, Credits & AI Disclosure
+
+- **Author:** yisusmango
+- **Discord:** yisusmango
+- **GTA6-Mods:** zMngo
+
+### Credits
+- **[VISE](https://github.com/letilav0/VISE)** — Plugin host ABI, Luau scripting runtime, `ui_kit` HUD framework, and native game/phone/event hooks.
+- **Microsoft Edge WebView2** — Embedded Chromium browser runtime, native SDK (`WebView2Loader.dll`), and Chromium DevTools Protocol (CDP) input integration.
+
+### AI Disclosure
+AI tools were used to assist in the development, debugging, and documentation of this mod.
+
+### License
+Released under the **MIT License** — see [LICENSE](LICENSE).
+
+---
+
+## Autor, Créditos y Uso de IA
+
+- **Autor:** yisusmango
+- **Discord:** yisusmango
+- **GTA6-Mods:** zMngo
+
+### Créditos
+- **[VISE](https://github.com/letilav0/VISE)** — ABI de host de plugins, entorno Luau, framework HUD `ui_kit` y hooks nativos del juego, teléfono y eventos.
+- **Microsoft Edge WebView2** — Motor Chromium embebido, SDK nativo (`WebView2Loader.dll`) e integración de entrada mediante Chromium DevTools Protocol (CDP).
+
+### Uso de IA
+Se utilizaron herramientas de inteligencia artificial como asistencia para el desarrollo, depuración y documentación de este mod.
+
+### Licencia
+Publicado bajo la **Licencia MIT** — ver [LICENSE](LICENSE).
