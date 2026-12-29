@@ -1276,6 +1276,8 @@ void draw_loading_splash(uint8_t* rgba, int img_w, int img_h, const std::string&
 // mutes game TV audio, and binds our 1280x722 sentinel RT directly onto it.
 // ============================================================================
 
+void post_tv_dist_gain(float gain);
+
 namespace tv_watch {
 
 struct RageNativeCtx {
@@ -1323,6 +1325,8 @@ double g_rebind_accum = 0.0;
 double g_prox_accum = 0.0;
 int g_last_tv_near = -1; // -1=unknown, 0=far, 1=near
 int g_last_tv_on = -1;   // -1=unknown, 0=off, 1=on
+int g_last_tv_far = -1;  // -1=unknown, 0=within 22m, 1=>22m
+float g_last_dist_gain = 1.0f;
 
 void detour_update_bink_on_entity(RageNativeCtx* c) {
     if (g_mine_tid.load(std::memory_order_relaxed) != GetCurrentThreadId() &&
@@ -1485,26 +1489,35 @@ bool get_entity_coords_xyz(uint64_t ent_a, uint64_t ent_b, float& out_x, float& 
     return std::isfinite(out_x) && std::isfinite(out_y) && std::isfinite(out_z);
 }
 
-void emit_tv_near(bool is_near, bool tv_on) {
+void emit_tv_near(bool is_near, bool tv_on, bool is_far) {
     int n = is_near ? 1 : 0;
     int o = tv_on ? 1 : 0;
-    if (g_last_tv_near == n && g_last_tv_on == o) return;
+    int f = is_far ? 1 : 0;
+    if (g_last_tv_near == n && g_last_tv_on == o && g_last_tv_far == f) return;
     g_last_tv_near = n;
     g_last_tv_on = o;
+    g_last_tv_far = f;
     if (!g_host || !g_host->emit_event) return;
     static constexpr char kEvt[] = "phoneweb:tv_near";
-    const char* payload = is_near
-        ? (tv_on ? "{\"near\":true,\"on\":true}" : "{\"near\":true,\"on\":false}")
-        : "{\"near\":false,\"on\":false}";
+    char payload[64]{};
+    std::snprintf(payload, sizeof(payload),
+        "{\"near\":%s,\"on\":%s,\"far\":%s}",
+        is_near ? "true" : "false",
+        tv_on ? "true" : "false",
+        is_far ? "true" : "false");
     vise_str_view_t ev{kEvt, sizeof(kEvt) - 1};
     vise_str_view_t pl{payload, std::strlen(payload)};
     g_host->emit_event(g_host->ctx, ev, pl, VISE_EVENT_EMIT_DEFERRED | VISE_EVENT_EMIT_EXCLUDE_SELF);
 }
 
 void update_tv_proximity(double dt, uint64_t tv_a, uint64_t tv_b) {
+    bool hold = g_hold_active.load(std::memory_order_relaxed);
+    if (!hold) {
+        g_last_dist_gain = 1.0f;
+    }
     if (tv_a == 0 && tv_b == 0) {
-        if (g_last_tv_near == 1 || g_last_tv_on == 1) {
-            emit_tv_near(false, false);
+        if (g_last_tv_near == 1 || g_last_tv_on == 1 || g_last_tv_far == 1) {
+            emit_tv_near(false, false, false);
         }
         return;
     }
@@ -1527,18 +1540,33 @@ void update_tv_proximity(double dt, uint64_t tv_a, uint64_t tv_b) {
     float tx = 0.0f, ty = 0.0f, tz = 0.0f;
     if (!get_entity_coords_xyz(ped_a, ped_b, px, py, pz)) return;
     if (!get_entity_coords_xyz(tv_a, tv_b, tx, ty, tz)) {
-        emit_tv_near(false, false);
+        emit_tv_near(false, false, hold);
         return;
     }
     if (tx == 0.0f && ty == 0.0f && tz == 0.0f) {
-        emit_tv_near(false, false);
+        emit_tv_near(false, false, hold);
         return;
     }
     float dx = px - tx;
     float dy = py - ty;
     float dz = pz - tz;
     float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    emit_tv_near(dist <= 4.5f, g_tv_native_on.load(std::memory_order_relaxed));
+    emit_tv_near(dist <= 4.5f, g_tv_native_on.load(std::memory_order_relaxed), dist > 22.0f);
+
+    if (hold) {
+        float gain = 1.0f;
+        if (dist <= 3.5f) {
+            gain = 1.0f;
+        } else if (dist >= 20.0f) {
+            gain = 0.10f;
+        } else {
+            gain = 1.0f - 0.90f * ((dist - 3.5f) / 16.5f);
+        }
+        if (std::fabs(gain - g_last_dist_gain) >= 0.04f) {
+            g_last_dist_gain = gain;
+            post_tv_dist_gain(gain);
+        }
+    }
 }
 
 void VISE_CALL on_script_tick(void* /*user*/, double dt) {
@@ -1642,7 +1670,7 @@ void shutdown(const vise_host_api_v1* host) {
 // ============================================================================
 
 struct Command {
-    std::string cmd;    // "open" | "close" | "tv_open" | "tv_close" | "tv_autofullscreen" | "login_window" | "login_close" | "action" | "volume" | "cursor" | "type_mode" | "shutdown"
+    std::string cmd;    // "open" | "close" | "tv_open" | "tv_close" | "tv_control" | "tv_dist_gain" | "tv_autofullscreen" | "login_window" | "login_close" | "action" | "volume" | "cursor" | "type_mode" | "shutdown"
     std::string app;    // "youtube" | "tiktok" | "twitch"
     std::string target; // "phone" | "tv" | ""
     std::string action; // "scroll_down" | "scroll_up" | "play_pause" | "click" | "back" | "home" | "reload" | "mute" | "fullscreen" | "fullscreen_off"
@@ -1655,6 +1683,8 @@ struct Command {
     float cy = 0.5f;
     bool typing = false;
     bool enabled = false;
+    bool controlling = true;
+    float dist_gain = 1.0f;
 };
 
 template <typename Interface, typename... Args>
@@ -1824,6 +1854,8 @@ struct PluginState {
     bool autopause = true;
     float volume = 0.8f;
     bool muted = false;
+    std::atomic<bool> tv_controlling{false};
+    float tv_dist_gain = 1.0f;
     std::chrono::steady_clock::time_point volume_osd_until{};
 
     // Virtual pointer, double-tap tracking & typing mode state (independent per surface)
@@ -1953,6 +1985,9 @@ void apply_volume_to_slot(WebSlot& slot) {
     bool active = is_slot_currently_active(slot);
     float ui_vol = std::max(0.0f, std::min(1.0f, g_state.volume));
     float audio_vol = std::max(0.0f, std::min(1.0f, std::pow(ui_vol, 1.8f)));
+    if (slot.is_tv) {
+        audio_vol *= std::max(0.0f, std::min(1.0f, g_state.tv_dist_gain));
+    }
     bool eff_muted = !active || g_state.muted || (ui_vol <= 0.001f);
     set_slot_muted(slot, eff_muted);
     wchar_t js[160]{};
@@ -2205,8 +2240,9 @@ void decode_and_present_tv(IStream* stream, uint32_t gen) {
                     if (std::chrono::steady_clock::now() < g_state.volume_osd_until) {
                         draw_tv_volume_osd(g_state.tv_frame_rgba.data(), g_state.volume, g_state.muted);
                     }
-                    // Show TV cursor when phone is not open (so TV has user control)
-                    if (!g_state.phone_active.load(std::memory_order_relaxed)) {
+                    // Show TV cursor only when user is actively controlling the TV (and phone is closed)
+                    if (!g_state.phone_active.load(std::memory_order_relaxed) &&
+                        g_state.tv_controlling.load(std::memory_order_relaxed)) {
                         bool typing_here = g_state.typing_mode.load(std::memory_order_relaxed) && g_state.typing_on_tv;
                         draw_virtual_cursor(g_state.tv_frame_rgba.data(),
                                             static_cast<int>(TV_TEX_W), static_cast<int>(TV_TEX_H),
@@ -2850,9 +2886,29 @@ void handle_command(const Command& c) {
         capture_phone_frame();
         return;
     }
+    if (c.cmd == "tv_control") {
+        g_state.tv_controlling.store(c.controlling, std::memory_order_relaxed);
+        if (!c.controlling && g_state.typing_on_tv) {
+            g_state.typing_mode.store(false, std::memory_order_relaxed);
+        }
+        if (g_state.tv_active.load(std::memory_order_relaxed)) {
+            capture_tv_frame();
+        }
+        return;
+    }
+    if (c.cmd == "tv_dist_gain") {
+        g_state.tv_dist_gain = std::max(0.0f, std::min(1.0f, c.dist_gain));
+        if (g_state.active_tv_channel > 0) {
+            WebSlot* s = get_tv_slot(g_state.active_tv_channel);
+            if (s) apply_volume_to_slot(*s);
+        }
+        return;
+    }
     if (c.cmd == "tv_close") {
         force_tv_yt_fullscreen_off();
         if (g_state.typing_on_tv) g_state.typing_mode.store(false, std::memory_order_relaxed);
+        g_state.tv_controlling.store(false, std::memory_order_relaxed);
+        g_state.tv_dist_gain = 1.0f;
         g_state.active_tv_channel = 0;
         g_state.tv_osd_frames = 0;
         g_state.tv_has_frame = false;
@@ -2891,6 +2947,8 @@ void handle_command(const Command& c) {
             if (s != next) destroy_slot_webview(*s);
         }
         g_state.active_tv_channel = ch;
+        g_state.tv_controlling.store(true, std::memory_order_relaxed);
+        g_state.tv_dist_gain = 1.0f;
         g_state.tv_osd_frames = 90; // ~3s channel OSD banner
         ++g_state.tv_capture_gen;
         g_state.tv_preview_in_flight = false;
@@ -3120,6 +3178,14 @@ void push_command(Command&& c) {
     if (g_state.hwnd) PostMessageW(g_state.hwnd, WM_PHONEWEB_CMD, 0, 0);
 }
 
+void post_tv_dist_gain(float gain) {
+    if (g_state.shutting_down.load(std::memory_order_relaxed)) return;
+    Command c;
+    c.cmd = "tv_dist_gain";
+    c.dist_gain = gain;
+    push_command(std::move(c));
+}
+
 void VISE_CALL on_phoneweb_event(void* /*user*/, vise_str_view_t /*name*/, vise_str_view_t payload_json) {
     if (g_state.shutting_down.load() || !payload_json.data || payload_json.len == 0) return;
     std::string json(payload_json.data, payload_json.len);
@@ -3138,6 +3204,7 @@ void VISE_CALL on_phoneweb_event(void* /*user*/, vise_str_view_t /*name*/, vise_
     json_get_float(json, "y", c.cy);
     json_get_bool(json, "typing", c.typing);
     json_get_bool(json, "enabled", c.enabled);
+    json_get_bool(json, "controlling", c.controlling);
     push_command(std::move(c));
 }
 

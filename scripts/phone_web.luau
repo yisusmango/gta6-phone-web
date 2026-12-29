@@ -331,6 +331,8 @@ local STRINGS: { [string]: { [string]: string } } = {
 		hud_play_pause = "PLAY / PAUSE",
 		hud_fullscreen = "FULLSCREEN",
 		hud_back = "BACK",
+		hud_tv_leave = "LEAVE ON / HOLD OFF",
+		hud_tv_control = "CONTROL TV",
 		hud_close = "CLOSE",
 		hud_volume = "VOLUME",
 		hud_next_ch = "NEXT CHANNEL",
@@ -386,6 +388,8 @@ local STRINGS: { [string]: { [string]: string } } = {
 		hud_play_pause = "PAUSAR / REANUDAR",
 		hud_fullscreen = "PANTALLA COMPLETA",
 		hud_back = "ATRAS",
+		hud_tv_leave = "SALIR / MANT. APAGAR",
+		hud_tv_control = "CONTROLAR TV",
 		hud_close = "CERRAR",
 		hud_volume = "VOLUMEN",
 		hud_next_ch = "SIG. CANAL",
@@ -427,6 +431,14 @@ local tw_tile_id: number? = nil
 
 -- Runtime state (In-Game TV)
 local tv_channel: number = 0 -- 0=Off, 1=YouTube, 2=Twitch, 3=TikTok
+local tv_controlling: boolean = false
+local tv_b_hold_active: boolean = false
+local tv_b_hold_elapsed: number = 0.0
+local TV_B_HOLD_OFF_SEC: number = 0.55
+local tv_b_release_suppress: number = 0.0
+local tv_b_suppress_active: boolean = false
+local tv_far_from_cpp: boolean = false
+local tv_far_timer: number = 0.0
 local tv_entity: any = nil
 local tv_rt_id: number = 0
 local tv_rt_hash: number = 0
@@ -466,9 +478,11 @@ do
 		local ok, tok = pcall(ev.on, "phoneweb:tv_near", function(payload: any)
 			local near = false
 			local tv_on = false
+			local far = false
 			if type(payload) == "table" then
 				near = payload.near == true
 				tv_on = near and payload.on == true
+				far = payload.far == true
 			elseif type(payload) == "boolean" then
 				near = payload
 			elseif type(payload) == "string" then
@@ -476,10 +490,16 @@ do
 					or string.find(payload, '"near":1', 1, true) ~= nil
 				tv_on = near and (string.find(payload, '"on":true', 1, true) ~= nil
 					or string.find(payload, '"on":1', 1, true) ~= nil)
+				far = string.find(payload, '"far":true', 1, true) ~= nil
+					or string.find(payload, '"far":1', 1, true) ~= nil
 			end
-			if near ~= tv_near_from_cpp or tv_on ~= tv_native_on then
+			if near ~= tv_near_from_cpp or tv_on ~= tv_native_on or far ~= tv_far_from_cpp then
 				tv_near_from_cpp = near
 				tv_native_on = tv_on
+				tv_far_from_cpp = far
+				if not far then
+					tv_far_timer = 0.0
+				end
 				lt_tv_check_accum = 0.0
 			end
 		end)
@@ -621,10 +641,12 @@ local function draw_phone_web_hud()
 	local cap: number = base_cap * 0.88
 
 	if hud_mode == "lt_tv_apps" then
-		-- Above VER [R] (0.695 * H) when native TV is ON, or above INSPECCIONAR [R] (0.788 * H) when OFF
-		local y: number = if tv_native_on then Draw.height() * 0.695 else Draw.height() * 0.788
+		-- Above VER [R] (0.695 * H) when native TV is ON or our TV is playing, else above INSPECCIONAR [R] (0.788 * H)
+		local tv_shown_on: boolean = tv_native_on or tv_channel > 0
+		local y: number = if tv_shown_on then Draw.height() * 0.695 else Draw.height() * 0.788
+		local label: string = if tv_channel > 0 then tr("hud_tv_control") else tr("hud_apps")
 		local w: number = hud_draw_badge(Draw, "B", right, y, h)
-		hud_draw_word(Draw, Look, Hn, tr("hud_apps"), right - w - word_gap, y + (h - cap) * 0.5, cap)
+		hud_draw_word(Draw, Look, Hn, label, right - w - word_gap, y + (h - cap) * 0.5, cap)
 		return
 	end
 
@@ -641,7 +663,7 @@ local function draw_phone_web_hud()
 	if hud_mode == "tv_yt" then
 		row_step = h * 1.38
 		rows = {
-			{ "B", tr("hud_back") },
+			{ "B", tr("hud_tv_leave") },
 			{ "", "" },
 			{ "btn_rb", tr("hud_next_ch") },
 			{ "DPAD_LR", tr("hud_volume") },
@@ -652,7 +674,7 @@ local function draw_phone_web_hud()
 	elseif hud_mode == "tv_other" then
 		row_step = h * 1.38
 		rows = {
-			{ "B", tr("hud_back") },
+			{ "B", tr("hud_tv_leave") },
 			{ "", "" },
 			{ "btn_rb", tr("hud_next_ch") },
 			{ "DPAD_LR", tr("hud_volume") },
@@ -958,6 +980,10 @@ local function open_tv_channel(ch: number)
 		emit_cmd({ cmd = "action", target = "tv", action = "fullscreen_off" })
 	end
 	tv_channel = ch
+	tv_controlling = true
+	tv_b_hold_active = false
+	tv_b_hold_elapsed = 0.0
+	tv_far_timer = 0.0
 	tv_rebind_accum = 0.0
 	local ent = find_nearby_tv()
 	if ent ~= nil then
@@ -993,12 +1019,47 @@ local function open_tv_channel(ch: number)
 	vise.log("[phone_web] TV tuned to CH 0" .. tostring(ch) .. " -> " .. ch_name)
 end
 
+local function leave_tv_background()
+	if tv_channel == 0 or not tv_controlling then
+		return
+	end
+	tv_controlling = false
+	tv_b_hold_active = false
+	tv_b_hold_elapsed = 0.0
+	if typing_target == "tv" then
+		typing_mode = false
+	end
+	reset_vol_hold()
+	hud_mode = ""
+	tv_b_release_suppress = 0.25
+	tv_b_suppress_active = true
+	disable_b_controls()
+	emit_cmd({ cmd = "tv_control", controlling = false })
+	vise.log("[phone_web] TV left playing in background")
+end
+
+local function resume_tv_control()
+	if tv_channel == 0 then
+		return
+	end
+	tv_controlling = true
+	tv_b_hold_active = false
+	tv_b_hold_elapsed = 0.0
+	seed_pad_prev()
+	emit_cmd({ cmd = "tv_control", controlling = true })
+	vise.log("[phone_web] Resumed TV control")
+end
+
 local function close_tv()
 	if tv_channel == 0 and tv_rt_id == 0 then
 		return
 	end
 	emit_cmd({ cmd = "action", target = "tv", action = "fullscreen_off" })
 	tv_channel = 0
+	tv_controlling = false
+	tv_b_hold_active = false
+	tv_b_hold_elapsed = 0.0
+	tv_far_timer = 0.0
 	if typing_target == "tv" then
 		typing_mode = false
 	end
@@ -1311,7 +1372,7 @@ local function on_tick_safe(dt: number)
 		end
 	end
 
-	-- Maintain In-Game TV RT binding & auto-pause if player walks far away
+	-- Maintain In-Game TV RT binding & auto-turn off if player walks far away (>22m / leaves house)
 	if tv_channel > 0 then
 		tv_rebind_accum += step
 		if tv_rebind_accum >= 0.50 then
@@ -1319,20 +1380,20 @@ local function on_tick_safe(dt: number)
 			local ent = find_nearby_tv()
 			if ent ~= nil then
 				ensure_tv_rt_bound(ent)
-				if autopause and vise.native ~= nil and vise.native.available() then
-					local ok_p, px, py, pz = get_player_coords()
-					local ok_t, tx, ty, tz = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", ent, true)
-					if ok_p and ok_t and type(tx) == "number" and type(ty) == "number" and type(tz) == "number" then
-						local ddx = px - tx
-						local ddy = py - ty
-						local ddz = pz - tz
-						if (ddx * ddx + ddy * ddy + ddz * ddz) > (TV_MAX_LEAVE_DIST * TV_MAX_LEAVE_DIST) then
-							close_tv()
-						end
-					end
-				end
 			end
 		end
+		local is_far: boolean = tv_far_from_cpp or (is_valid_entity(tv_entity) and not is_near_tv_within(TV_MAX_LEAVE_DIST))
+		if is_far then
+			tv_far_timer += step
+			if tv_far_timer >= 2.0 then
+				close_tv()
+				vise.log("[phone_web] TV auto-turned off (player >22m away)")
+			end
+		else
+			tv_far_timer = 0.0
+		end
+	else
+		tv_far_timer = 0.0
 	end
 
 	local gameui = (vise :: any).gameui
@@ -1398,6 +1459,19 @@ local function on_tick_safe(dt: number)
 		end
 	end
 
+	-- Post-leave / post-hold-off B suppression for TV background mode
+	if tv_b_suppress_active then
+		if tv_b_release_suppress > 0.0 then
+			tv_b_release_suppress = math.max(0.0, tv_b_release_suppress - step)
+		end
+		local b_still_held = pad_button_down("B")
+		if tv_b_release_suppress > 0.0 or b_still_held then
+			disable_b_controls()
+		else
+			tv_b_suppress_active = false
+		end
+	end
+
 	-- Auto-close when the player puts the GTA VI phone away (guarded by open-grace so
 	-- page-transition flickers or WebView2 init hitches never prematurely kill an app)
 	local phone_is_open_now: boolean = false
@@ -1423,7 +1497,7 @@ local function on_tick_safe(dt: number)
 	end
 
 	-- Determine which surface currently receives interactive controls (Phone takes priority over TV)
-	local ctrl_target: string = if active_app ~= "" then "phone" elseif tv_channel > 0 then "tv" else ""
+	local ctrl_target: string = if active_app ~= "" then "phone" elseif (tv_channel > 0 and tv_controlling) then "tv" else ""
 
 	-- While Typing Mode is active, disable GTA VI game & phone controls every tick so Backspace,
 	-- WASD, Space, E, etc. never close the phone app or move the player.
@@ -1493,9 +1567,9 @@ local function on_tick_safe(dt: number)
 		return
 	end
 
-	-- LT / L2 focus near TV -> native [B / ○] Apps prompt (opens/cycles TV apps)
+	-- LT / L2 focus near TV -> native [B / ○] Apps / Control TV prompt
 	local lt_focus_tv: boolean = false
-	if active_app == "" and not phone_is_open_now and pad_button_down("LT") then
+	if active_app == "" and not phone_is_open_now and not tv_controlling and pad_button_down("LT") then
 		if lt_tv_check_accum <= 0.0 then
 			lt_tv_near = is_near_tv_within(TV_LT_FOCUS_RADIUS)
 			lt_tv_check_accum = 0.20
@@ -1512,9 +1586,16 @@ local function on_tick_safe(dt: number)
 		reset_vol_hold()
 		hud_mode = "lt_tv_apps"
 		local b_pressed = pad_button_just_pressed("B")
+		local x_pressed = pad_button_just_pressed("X")
 		disable_b_controls()
 		if b_pressed then
-			cycle_tv_channel()
+			if tv_channel > 0 then
+				resume_tv_control()
+			else
+				open_tv_channel(1)
+			end
+		elseif tv_channel > 0 and x_pressed then
+			close_tv()
 		end
 		return
 	end
@@ -1541,6 +1622,7 @@ local function on_tick_safe(dt: number)
 		local lb_jp = pad_button_just_pressed("LB")
 		local rb_jp = pad_button_just_pressed("RB")
 		local b_jp = pad_button_just_pressed("B")
+		local b_down = pad_button_down("B")
 
 		-- Disable conflicting face/dpad/right-stick/B game controls AFTER reading inputs (keeps R3 free!);
 		-- always suppress B so exiting a 3D phone app never puts GTA VI's native phone away;
@@ -1614,15 +1696,38 @@ local function on_tick_safe(dt: number)
 			send_action("phone", "back")
 		elseif ctrl_target == "phone" and rb_jp then
 			send_action("phone", "home")
-		elseif b_jp and not settling_phone then
-			if ctrl_target == "phone" then
-				close_web("b_button")
-			else
-				close_tv()
+		elseif ctrl_target == "phone" and b_jp and not settling_phone then
+			close_web("b_button")
+		end
+
+		-- TV B button: short tap leaves TV playing in background; hold (>=0.55s) turns TV off
+		if ctrl_target == "tv" then
+			if b_jp then
+				tv_b_hold_active = true
+				tv_b_hold_elapsed = 0.0
+			end
+			if tv_b_hold_active then
+				if b_down then
+					tv_b_hold_elapsed += step
+					if tv_b_hold_elapsed >= TV_B_HOLD_OFF_SEC then
+						tv_b_hold_active = false
+						tv_b_hold_elapsed = 0.0
+						tv_b_release_suppress = 0.30
+						tv_b_suppress_active = true
+						disable_b_controls()
+						close_tv()
+					end
+				else
+					tv_b_hold_active = false
+					tv_b_hold_elapsed = 0.0
+					leave_tv_background()
+				end
 			end
 		end
 	else
 		reset_vol_hold()
+		tv_b_hold_active = false
+		tv_b_hold_elapsed = 0.0
 		for btn, _ in pairs(PAD_HASHES) do
 			pad_prev[btn] = false
 		end

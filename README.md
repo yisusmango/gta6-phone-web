@@ -6,7 +6,9 @@ Turn Jason/Lucia's **3D in-game phone** and **any in-game TV** into a real Smart
 
 ## English
 
-### Features (v1.0.0)
+### Features (v1.1.0)
+- **Background TV Mode ("Leave TV On")**: Short-tap `B` while watching TV apps to release controls (hiding the HUD & cursor) and walk around the house freely while YouTube, Twitch, or TikTok keeps playing live on the TV screen! Hold `B` (~0.55s) or press `F8`/`Esc` to turn the TV off completely. Focus the TV with `LT` and press `B` (`CONTROL TV`) to resume control instantly without reloading, or `X` to turn it off.
+- **Indoor Distance Volume & Auto-Off**: Audio attenuates smoothly as you walk further from the TV inside the house, and automatically shuts down the TV & WebView2 if you walk >22 m away (leaving the house) for 0% idle RAM/CPU.
 - **Native 3D Phone Integration (`512×1024`)**: Adds YouTube, TikTok, and Twitch icons directly to the GTA VI phone home screen. Renders the real web apps on the 3D phone glass and returns cleanly to the phone icons on `B` without stowing the phone or flashing native apps.
 - **In-Game Smart TV (`1280×722` 16:9)**: Walk up to any TV (safehouse, hotels, etc.), focus it with `LT`, and press `B` (`APPS`) to stream YouTube, TikTok, or Twitch directly onto the TV screen inside the game world.
 - **In-TV Fullscreen (YouTube)**: Expand YouTube videos to fill the entire in-game TV screen with `X` / `F` (includes an **Auto-Fullscreen** toggle in the VISE menu).
@@ -22,7 +24,7 @@ Turn Jason/Lucia's **3D in-game phone** and **any in-game TV** into a real Smart
 - **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11).
 
 ### Installation
-1. Download and extract **`PhoneTV-Web3D-v1.0.0.zip`**.
+1. Download and extract **`PhoneTV-Web3D-v1.1.0.zip`**.
 2. Copy the **`plugins`** and **`scripts`** folders into your VISE folder:
    - **LarpMoreBetter:** `LarpMoreBetter\bin\`
      - `bin\plugins\phone_web.asi`
@@ -37,7 +39,7 @@ Turn Jason/Lucia's **3D in-game phone** and **any in-game TV** into a real Smart
 3. Launch the game normally.
 
 ### Controls
-- **Focus TV (`LT` near a TV):** `B` = Open Apps.
+- **Focus TV (`LT` near a TV):** `B` = Open Apps / Resume Control (`CONTROL TV`), `X` = Turn Off TV (when apps are playing).
 - **TV Mode (Gamepad):**
   - `Left Stick` = Cursor
   - `A` = Click / Double-tap (Like)
@@ -45,7 +47,8 @@ Turn Jason/Lucia's **3D in-game phone** and **any in-game TV** into a real Smart
   - `X` = Fullscreen (YouTube in-TV)
   - `RB` (`R1`) = Next Channel (`YouTube → Twitch → TikTok`)
   - `D-Pad Left / Right` = Volume Down / Up (`0–100`)
-  - `B` = Exit TV Apps
+  - `B` (short tap) = Leave TV playing in background (walk around the house!)
+  - `B` (hold ~0.55s) = Turn TV off completely
 - **TV Mode (Keyboard):** `F` = Fullscreen (YouTube), `F6` / `F7` = Next Channel, `F5` / `F8` = TV Off, `Esc` = Close.
 - **Typing Mode (Keyboard):** Press `T` while any Phone or TV app is open to type in search bars without triggering game controls (press `Esc` to exit Typing Mode).
 - **3D Phone:** Select YouTube / TikTok / Twitch on the phone grid (`F10` / `F11` / `F12` shortcuts) → `B` returns to the phone icon grid without stowing the phone.
@@ -71,7 +74,9 @@ x86_64-w64-mingw32-clang++.exe -std=c++20 -O2 -Wall -Wextra -Wno-unused-paramete
 
 ¡Convierte el **teléfono 3D** de Jason/Lucía y **cualquier televisión dentro de GTA VI** en una Smart TV real con **YouTube, TikTok y Twitch en vivo**!
 
-### Características principales (v1.0.0)
+### Características principales (v1.1.0)
+- **TV en Segundo Plano (dejarla prendida)**: un toque corto a `B` suelta los controles (oculta el HUD y el cursor) para caminar libre por la casa mientras YouTube, Twitch o TikTok sigue reproduciéndose en la TV. Mantén `B` (~0.55 s) o presiona `F8`/`Esc` para apagarla por completo. Al enfocarla con `LT`, presiona `B` (`CONTROLAR TV`) para retomar el control al instante sin recargar el video (o `X` para apagarla).
+- **Volumen por distancia y auto-apagado**: el audio baja suavemente al alejarte a otra habitación y la TV (junto con WebView2) se apaga sola si sales de la casa (>22 m) para mantener 0% consumo en reposo.
 - **Teléfono 3D nativo (`512×1024`)**: añade los íconos de YouTube, TikTok y Twitch directamente a la pantalla de inicio del teléfono del juego. Al salir con `B` regresas directo a los íconos sin guardar el celular ni mostrar apps nativas.
 - **Smart TV dentro del juego (`1280×722` 16:9)**: acércate a cualquier televisor (casa segura, hoteles, etc.), enfócalo con `LT` y presiona `B` (`APPS`) para ver YouTube, TikTok o Twitch directamente en la pantalla de la TV.
 - **Pantalla completa en TV (YouTube)**: expande el video para llenar la pantalla del televisor del juego con `X` / `F` (con opción de **Auto-Fullscreen** en el menú VISE).
@@ -85,7 +90,7 @@ x86_64-w64-mingw32-clang++.exe -std=c++20 -O2 -Wall -Wextra -Wno-unused-paramete
 
 ### Requisitos e instalación
 - **VISE `v1.1.0+`** (probado en **`v1.2.0`**) y **Microsoft Edge WebView2 Runtime** (incluido en Windows 11).
-- Extrae **`PhoneTV-Web3D-v1.0.0.zip`** y copia las carpetas `plugins` y `scripts` dentro de:
+- Extrae **`PhoneTV-Web3D-v1.1.0.zip`** y copia las carpetas `plugins` y `scripts` dentro de:
   - **LarpMoreBetter:** `LarpMoreBetter\bin\`
   - **Tequila:** `Tequila\mods\`
 - Para iniciar sesión en tus cuentas: abre **VISE (`F4`) → Phone & TV Web 3D → Login: YouTube / TikTok / Twitch (Ventana de Windows)**.
