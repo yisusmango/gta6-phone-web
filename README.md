@@ -47,6 +47,7 @@ Turn Jason/Lucia's **3D in-game phone** and **any in-game TV** into a real Smart
   - `D-Pad Left / Right` = Volume Down / Up (`0–100`)
   - `B` = Exit TV Apps
 - **TV Mode (Keyboard):** `F` = Fullscreen (YouTube), `F6` / `F7` = Next Channel, `F5` / `F8` = TV Off, `Esc` = Close.
+- **Typing Mode (Keyboard):** Press `T` while any Phone or TV app is open to type in search bars without triggering game controls (press `Esc` to exit Typing Mode).
 - **3D Phone:** Select YouTube / TikTok / Twitch on the phone grid (`F10` / `F11` / `F12` shortcuts) → `B` returns to the phone icon grid without stowing the phone.
 - **VISE Menu (`F4`):** Language toggle (EN/ES), Windows Login Popups (YouTube/TikTok/Twitch), Spawn Smart TV in front of you, Auto-Fullscreen, and Volume controls.
 
@@ -77,6 +78,7 @@ x86_64-w64-mingw32-clang++.exe -std=c++20 -O2 -Wall -Wextra -Wno-unused-paramete
 - **Botones HUD estilo nativo de GTA VI**: prompts abajo a la derecha mediante `ui_kit` y botón dinámico `APPS [B]` al enfocar con `LT` (se acomoda arriba de `VER [R]` cuando la TV está encendida o arriba de `INSPECCIONAR [R]` cuando está apagada).
 - **Barra de volumen Smart TV (`0–100`)**: control gradual con `D-Pad Izq / Der` e indicador de silencio (mute).
 - **Cambio rápido de canal**: presiona `RB` (`R1`) para cambiar entre `YouTube → Twitch → TikTok`.
+- **Modo Escritura (Teclado)**: presiona `T` mientras tienes una app abierta en el teléfono o la TV para escribir en el buscador sin activar los controles del juego (presiona `Esc` para salir del modo escritura).
 - **Inicia sesión con tu cuenta real**: ventana de login nativa en Windows desde el menú VISE (`F4`), clics confiables vía Chromium CDP (likes reales en TikTok) y sesiones persistentes en disco.
 - **WebView2 bajo demanda (0% consumo en reposo)**: no abre ningún proceso de Chromium al arrancar el juego; se abre solo al entrar a una app o a la TV y se cierra por completo al salir (ideal para 16 GB de RAM y compatible con Tequila Native y LarpMoreBetter).
 - **Bilingüe (Español / English)**: cambiable en vivo desde el menú VISE (`F4`).
